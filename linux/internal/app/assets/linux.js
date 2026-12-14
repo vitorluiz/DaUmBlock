@@ -1,6 +1,8 @@
 /* Linux-specific behavior; the canonical ESP32 dashboard remains in web_ui.h. */
 function applyLinuxUI(){
   document.title='DáUmBlock Linux — Proteção DNS';
+  const dnsLabel=document.querySelector('.sb-ip-box > div > div');
+  if(dnsLabel) dnsLabel.textContent='Servidor DNS (Porta '+gState.dnsPort+')';
   ['tab-dashboard','tab-privacy','cfg-guide'].forEach(id=>{
     const parent=document.getElementById(id);
     if(parent&&!parent.querySelector('[data-linux-status]')){

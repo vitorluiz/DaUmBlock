@@ -32,6 +32,7 @@ test('Linux setup, DNS block, query log, settings, and account logout',async({pa
   await page.locator('#setup-step-1 button.btn-primary').click();
   await expect(page.locator('#view-app')).toBeVisible();
   await expect(page.locator('#tab-dashboard [data-linux-status]')).toContainText('porta '+dnsPort);
+  await expect(page.locator('.sb-ip-box')).toContainText('Porta '+dnsPort);
   await page.locator('#sb-nav [data-tab="privacy"]').click();
   // Use the panel's authenticated API, then verify its actual rendered rule UI.
   const response=await page.request.post(url+'/api/rules/add',{headers:{'X-Requested-With':'DaUmBlock'},form:{type:'deny',domain:'ads.example'}});
