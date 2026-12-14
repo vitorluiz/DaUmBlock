@@ -1,0 +1,85 @@
+name: Linux and ARMv7
+on:
+  push:
+    branches: [main]
+    paths: ['linux/**', 'hash_engine.h', 'web_ui.h', 'logo_assets.h', '.github/workflows/linux.yml']
+  pull_request:
+    paths: ['linux/**', 'hash_engine.h', 'web_ui.h', 'logo_assets.h', '.github/workflows/linux.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: linux
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: linux/go.sum
+      - run: test -z "$(gofmt -l cmd internal)"
+      - run: python3 tools/generate_assets.py
+      - run: git diff --exit-code -- internal/app/assets
+      - run: python3 tools/check_esp32_compat.py
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+  armv7:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: linux
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: linux/go.sum
+      - run: sudo apt-get update && sudo apt-get install -y qemu-user
+      - name: Cross-build for ARMv7
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: arm
+          GOARM: '7'
+        run: |
+          mkdir -p build
+          go build -trimpath -o build/daumblock-linux-armv7 ./cmd/daumblock
+          go test -c -o build/hashstore-armv7.test ./internal/hashstore
+          go test -c -o build/app-armv7.test ./internal/app
+      - run: qemu-arm -cpu cortex-a7 build/daumblock-linux-armv7 version
+      - name: Test ARMv7 hash store
+        run: cd internal/hashstore && qemu-arm -cpu cortex-a7 ../../build/hashstore-armv7.test -test.v -test.timeout=5m
+      - name: Test ARMv7 DNS and web API
+        run: cd internal/app && qemu-arm -cpu cortex-a7 ../../build/app-armv7.test -test.v -test.timeout=10m
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: linux/tests/browser
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: linux/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: linux/tests/browser/package-lock.json
+      - run: cd ../.. && CGO_ENABLED=0 go build -o build/daumblock ./cmd/daumblock
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm test

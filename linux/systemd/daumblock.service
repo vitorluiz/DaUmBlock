@@ -1,0 +1,36 @@
+[Unit]
+Description=DaUmBlock DNS filtering and web panel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=daumblock
+Group=daumblock
+StateDirectory=daumblock
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/daumblock
+EnvironmentFile=/etc/default/daumblock
+ExecStart=/usr/local/bin/daumblock serve --data /var/lib/daumblock --dns ${DAUMBLOCK_DNS} --http ${DAUMBLOCK_HTTP}
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+MemoryHigh=128M
+MemoryMax=192M
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target

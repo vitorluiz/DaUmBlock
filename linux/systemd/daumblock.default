@@ -1,0 +1,4 @@
+# Start locally for testing. Set DNS to the server LAN IP on port 53 when ready.
+DAUMBLOCK_DNS=127.0.0.1:5353
+# Use an SSH tunnel for the admin panel; host networking stays under Linux control.
+DAUMBLOCK_HTTP=127.0.0.1:3000
