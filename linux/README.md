@@ -104,6 +104,14 @@ Teste em um cliente antes de alterar o DHCP do roteador. O DNS responde a client
 - Encaminha DNSSEC, sem validação DNSSEC local. Bloqueio DNS não substitui filtros de conteúdo do navegador.
 - Cross-build e testes em QEMU Cortex-A7 verificam ARMv7; consumo, temperatura e estabilidade na placa física são uma validação adicional.
 
+## Validação na RK322x
+
+Em 14/12/2026, o binário foi validado em uma RK322x ARMv7 física com 970 MiB de RAM e Armbian/Ubuntu 26.04. Os testes de hashes, DNS e API passaram na placa. O painel foi testado no navegador por túnel SSH, incluindo login, abas, estatísticas e logout, também após reiniciar o serviço.
+
+As duas listas padrão carregaram 207.468 hashes únicos. Bloqueio por UDP/TCP, subdomínios, regras A/AAAA, consultas externas por DoH e cache passaram. Uma carga local de 1.000 consultas, com oito clientes concorrentes e mistura de bloqueios e respostas em cache, terminou sem erros em 1,81 s. Esse resultado mede o teste em loopback, não a capacidade sustentada da rede.
+
+Durante o teste curto de conta, sincronização e DNS, o pico de RSS observado foi de aproximadamente 16,2 MiB. A temperatura observada ficou entre 62 e 66 °C e voltou a 62 °C em repouso. Esses valores dependem da placa, da refrigeração e das listas; operação prolongada ainda precisa ser acompanhada. O teste usou portas locais 5353/3000, sem modificar DNS, DHCP ou SSH do equipamento.
+
 ## Recursos compartilhados e testes de navegador
 
 O HTML e os logos são gerados de `web_ui.h` e `logo_assets.h`; as adaptações Linux estão em `internal/app/assets/linux.js`. As tabelas vêm de `hash_engine.h`. Não edite os recursos gerados diretamente.
