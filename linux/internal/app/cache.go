@@ -97,7 +97,9 @@ func (c *Cache) Put(query, response *dns.Msg) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := time.Now()
-	if len(c.entries) >= cacheCapacity {
+	// Concurrent misses can refresh the same key without adding a new entry.
+	_, replacing := c.entries[key]
+	if !replacing && len(c.entries) >= cacheCapacity {
 		oldest := ""
 		var at time.Time
 		for k, e := range c.entries {
