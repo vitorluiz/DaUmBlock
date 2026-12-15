@@ -4,6 +4,8 @@
 
 <h1 align="center">DáUmBlock — Whole-Home DNS AdBlocker on ESP32</h1>
 
+**Linux / ARMv7:** A native Linux DNS service with the DáUmBlock dashboard is available in [`linux/`](linux/README.md), including builds for RK322x TV boxes. The ESP32 firmware and installer remain independent.
+
 <p align="center">
   <strong>Turn any ESP32 board (ESP32, ESP32-C3, ESP32-S2, ESP32-S3, ESP32-C6 with Wi-Fi &amp; 4 MB+ Flash) into a 24/7 whole-home AdBlocker, Encrypted DoH DNS Server &amp; Parental Control appliance — no Raspberry Pi, no coding required.</strong>
 </p>
