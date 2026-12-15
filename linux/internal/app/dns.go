@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -270,29 +271,95 @@ send:
 	h.app.stats.Record(domain, host, q.Qtype, status, time.Since(started), c.UpstreamMode == 0 && (status == 0 || status == 4))
 }
 
-// ServeDNS listens on UDP and TCP at the same address. HTTP binding is separate.
+func dnsListenAddresses(raw string) ([]string, error) {
+	addresses := strings.Split(raw, ",")
+	if len(addresses) > 8 {
+		return nil, errors.New("at most eight DNS listen addresses are supported")
+	}
+	port := -1
+	for i, address := range addresses {
+		address = strings.TrimSpace(address)
+		_, text, err := net.SplitHostPort(address)
+		if err != nil {
+			return nil, fmt.Errorf("invalid DNS listen address %q: %w", address, err)
+		}
+		n, err := strconv.Atoi(text)
+		if err != nil || n < 0 || n > 65535 {
+			return nil, fmt.Errorf("invalid DNS listen port in %q", address)
+		}
+		if port != -1 && n != port {
+			return nil, errors.New("all DNS listen addresses must use the same port")
+		}
+		port = n
+		addresses[i] = address
+	}
+	return addresses, nil
+}
+
+// ServeDNS listens on UDP and TCP at each comma-separated address. Explicit
+// IPv6 sockets are IPv6-only so they can coexist with IPv4 and local DNS stubs.
 func (a *App) ServeDNS(ctx context.Context, address string) error {
-	udp, err := net.ListenPacket("udp", address)
+	addresses, err := dnsListenAddresses(address)
 	if err != nil {
 		return err
 	}
-	// Let :0 bind both transports to the same selected port (also useful in tests).
-	tcp, err := net.Listen("tcp", udp.LocalAddr().String())
-	if err != nil {
-		udp.Close()
-		return err
+	var bindings []io.Closer
+	defer func() {
+		for _, binding := range bindings {
+			binding.Close()
+		}
+	}()
+	serveCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	handler := a.DNSHandler(serveCtx)
+	connections := make(chan struct{}, 64)
+	servers := make([]*dns.Server, 0, len(addresses)*2)
+	for _, address := range addresses {
+		udpNetwork, tcpNetwork := "udp", "tcp"
+		host, _, _ := net.SplitHostPort(address)
+		if ip, e := netip.ParseAddr(host); e == nil {
+			if ip.Is6() {
+				udpNetwork, tcpNetwork = "udp6", "tcp6"
+			} else {
+				udpNetwork, tcpNetwork = "udp4", "tcp4"
+			}
+		}
+		udp, e := net.ListenPacket(udpNetwork, address)
+		if e != nil {
+			return fmt.Errorf("DNS UDP %s: %w", address, e)
+		}
+		bindings = append(bindings, udp)
+		// Let :0 bind both transports to the same selected port.
+		tcp, e := net.Listen(tcpNetwork, udp.LocalAddr().String())
+		if e != nil {
+			return fmt.Errorf("DNS TCP %s: %w", address, e)
+		}
+		bindings = append(bindings, tcp)
+		servers = append(servers,
+			&dns.Server{PacketConn: udp, Handler: handler, UDPSize: 4096, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second},
+			&dns.Server{Listener: &limitedListener{Listener: tcp, slots: connections}, Handler: handler, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second, IdleTimeout: func() time.Duration { return 5 * time.Second }, MaxTCPQueries: 16})
 	}
-	handler := a.DNSHandler(ctx)
-	servers := []*dns.Server{{PacketConn: udp, Handler: handler, UDPSize: 4096, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second}, {Listener: &limitedListener{Listener: tcp, slots: make(chan struct{}, 64)}, Handler: handler, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second, IdleTimeout: func() time.Duration { return 5 * time.Second }, MaxTCPQueries: 16}}
-	results := make(chan error, 2)
+	results := make(chan error, len(servers))
+	ready := make(chan struct{}, len(servers))
 	for _, server := range servers {
-		go func() { results <- server.ActivateAndServe() }()
+		var once sync.Once
+		markReady := func() { once.Do(func() { ready <- struct{}{} }) }
+		server.NotifyStartedFunc = markReady
+		go func() {
+			e := server.ActivateAndServe()
+			markReady()
+			results <- e
+		}()
+	}
+	for range servers {
+		<-ready
 	}
 	select {
 	case <-ctx.Done():
 		err = nil
 	case err = <-results:
 	}
+	cancel()
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	for _, server := range servers {

@@ -93,6 +93,26 @@ dig @10.100.100.119 example.org +tcp
 
 Teste em um cliente antes de alterar o DHCP do roteador. O DNS responde a clientes loopback, privados e link-local. A unidade systemd usa usuário dedicado, capacidade para portas baixas e limites de memória de 128 MiB (high) / 192 MiB (max). O processo tem limite de heap suave de 128 MiB. O estado fica em `/var/lib/daumblock`.
 
+### Consultas por IPv4 e IPv6
+
+`--dns` e `DAUMBLOCK_DNS` aceitam até oito endereços separados por vírgula, todos na mesma porta. Cada endereço atende UDP e TCP. Para usar IPv4 e o IPv6 link-local da placa, consulte `ip -6 address` e substitua os endereços e a interface no exemplo:
+
+```ini
+DAUMBLOCK_DNS=192.168.18.203:53,[fe80::8dca:d1a6:8896:58c0%end0]:53
+```
+
+Após reiniciar o serviço, teste de outro cliente na mesma LAN. O sufixo `%enp1s0` identifica a interface **do cliente**, que pode ter outro nome:
+
+```sh
+dig @192.168.18.203 example.org
+dig -6 @fe80::8dca:d1a6:8896:58c0%enp1s0 example.org
+dig -6 @fe80::8dca:d1a6:8896:58c0%enp1s0 doubleclick.net AAAA +tcp
+```
+
+Configure o DNS IPv6 da LAN no roteador (RDNSS/DHCPv6) para anunciar o endereço link-local da caixa. O roteador precisa associá-lo à interface LAN; os sufixos de interface nos comandos acima são locais a cada equipamento. O endereço link-local funciona na mesma rede, sem depender do prefixo público recebido da operadora. Esta versão aceita clientes loopback, privados/ULA e link-local; clientes com origem IPv6 pública são recusados.
+
+DNS alternativos anunciados por IPv4 ou IPv6 podem contornar o filtro. Reserve também o IPv4 da caixa e renove a configuração de rede dos clientes após ajustar o DHCP/RA. O tipo de registro `AAAA` e a opção de bloquear anúncios IPv6 são independentes do protocolo usado para chegar ao servidor: consultas A e AAAA funcionam por ambos.
+
 ## Formato e limites
 
 - Aceita domínios, hosts de bloqueio (`0.0.0.0`, `127.0.0.1`, `::`, `::1`), `*.dominio` e regras simples `||dominio^`. Regex, exceções ABP e opções não são interpretadas; use a seção de permissões para exceções específicas.
@@ -111,6 +131,8 @@ Em 14/12/2026, o binário foi validado em uma RK322x ARMv7 física com 970 MiB d
 As duas listas padrão carregaram 207.468 hashes únicos. Bloqueio por UDP/TCP, subdomínios, regras A/AAAA, consultas externas por DoH e cache passaram. Uma carga local de 1.000 consultas, com oito clientes concorrentes e mistura de bloqueios e respostas em cache, terminou sem erros em 1,81 s. Esse resultado mede o teste em loopback, não a capacidade sustentada da rede.
 
 Durante o teste curto de conta, sincronização e DNS, o pico de RSS observado foi de aproximadamente 16,2 MiB. A temperatura observada ficou entre 62 e 66 °C e voltou a 62 °C em repouso. Esses valores dependem da placa, da refrigeração e das listas; operação prolongada ainda precisa ser acompanhada. O teste usou portas locais 5353/3000, sem modificar DNS, DHCP ou SSH do equipamento.
+
+O atendimento simultâneo IPv4/IPv6 foi validado depois na LAN: 16 casos cobrindo A/AAAA, UDP/TCP, bloqueio e resolução por DoH/cache passaram, usando o IPv6 link-local da placa. Os testes automatizados também verificam coexistência com sockets IPv4, encerramento dos listeners e liberação de portas se algum endereço falhar na inicialização.
 
 ## Recursos compartilhados e testes de navegador
 

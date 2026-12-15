@@ -49,7 +49,8 @@ func requestHost(r *http.Request) string {
 }
 
 func (a *App) dnsPort() int {
-	_, port, _ := net.SplitHostPort(a.DNSAddress)
+	first, _, _ := strings.Cut(a.DNSAddress, ",")
+	_, port, _ := net.SplitHostPort(strings.TrimSpace(first))
 	n, _ := strconv.Atoi(port)
 	return n
 }

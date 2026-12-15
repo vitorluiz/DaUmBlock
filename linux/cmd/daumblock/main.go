@@ -39,7 +39,7 @@ func run(args []string) error {
 	}
 	f := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	dir := f.String("data", "./data", "private application state directory")
-	dnsAddress := f.String("dns", "127.0.0.1:5353", "DNS listen address (UDP and TCP)")
+	dnsAddress := f.String("dns", "127.0.0.1:5353", "comma-separated DNS listen addresses on the same port (UDP and TCP)")
 	httpAddress := f.String("http", "127.0.0.1:3000", "web panel listen address")
 	advertise := f.String("advertise-ip", "", "LAN IP displayed in the panel")
 	if err := f.Parse(args[1:]); err != nil {
@@ -153,6 +153,8 @@ func run(args []string) error {
 }
 
 func advertiseIP(listen string) string {
+	listen, _, _ = strings.Cut(listen, ",")
+	listen = strings.TrimSpace(listen)
 	host, _, _ := net.SplitHostPort(listen)
 	if ip := net.ParseIP(host); ip != nil && !ip.IsUnspecified() && !ip.IsLoopback() {
 		return host
